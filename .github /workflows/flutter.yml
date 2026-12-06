@@ -8,35 +8,29 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 jobs:
   analyze:
-    name: Analyze and Test
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Install Dependencies
-        run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze
-
-      - name: Test
-        run: flutter test
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
 
   android:
-    name: Build Android APK
     needs: analyze
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -45,21 +39,16 @@ jobs:
           channel: stable
 
       - run: flutter pub get
+      - run: flutter build apk --release
 
-      - name: Build APK
-        run: flutter build apk --release
-
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
 
   ios:
-    name: Build iOS
     needs: analyze
     runs-on: macos-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -68,21 +57,16 @@ jobs:
           channel: stable
 
       - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
 
-      - name: Build iOS
-        run: flutter build ios --release --no-codesign
-
-      - name: Upload iOS Build
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: iOS-Build
           path: build/ios/iphoneos/
 
   web:
-    name: Build Web
     needs: analyze
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
 
@@ -93,10 +77,23 @@ jobs:
       - run: flutter pub get
 
       - name: Build Web
-        run: flutter build web --release
+        run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
 
-      - name: Upload Web Build
-        uses: actions/upload-artifact@v4
+      - name: Upload Web Artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          name: Flutter-Web
-          path: build/web/
+          path: build/web
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: web
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
